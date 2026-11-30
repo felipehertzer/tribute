@@ -1338,3 +1338,27 @@ describe('Tribute textarea menu position', () => {
     detachTribute(tribute, textarea.id);
   });
 });
+
+describe('Tribute Enter on the no-match menu', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  it('starts the new line and closes the menu', async () => {
+    const input = createDomElement('contenteditable');
+    const tribute = attachTribute({ noMatchTemplate: 'Nobody', values: people }, input.id);
+
+    await fillIn(input, '@zz');
+    const menu = document.querySelector('.tribute-container') as HTMLElement;
+    expect(tribute.isActive).to.be.true;
+    expect(menu.textContent).to.equal('Nobody');
+
+    await press('Enter');
+
+    expect(input.innerHTML).to.equal('@zz<div><br></div>');
+    expect(tribute.isActive).to.be.false;
+    expect(menu.style.display).to.equal('none');
+
+    detachTribute(tribute, input.id);
+  });
+});

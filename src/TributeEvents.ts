@@ -213,7 +213,10 @@ class TributeEvents<T extends {}> {
         enter: (e: Event, _el: HTMLElement) => {
           // choose selection
           const filteredItems = this.tribute.current.filteredItems;
-          if (this.tribute.isActive && filteredItems?.length) {
+          if (this.tribute.isActive && filteredItems?.length === 0) {
+            // Nothing to pick on the no-match menu: the key does what it does in the editor, and the menu closes.
+            this.tribute.hideMenu();
+          } else if (this.tribute.isActive && filteredItems?.length) {
             e.preventDefault();
             e.stopPropagation();
 
