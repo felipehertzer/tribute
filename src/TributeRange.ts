@@ -477,36 +477,34 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
   getCoordinate(element: HTMLElement, position: number, _flipped?: unknown): Coordinate | undefined {
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
 
+    // CSS names: getPropertyValue and setProperty don't take the camelCase ones.
     const properties = [
       'direction',
-      'boxSizing',
-      'width',
-      'height',
-      'overflowX',
-      'overflowY',
-      'borderTopWidth',
-      'borderRightWidth',
-      'borderBottomWidth',
-      'borderLeftWidth',
-      'borderStyle',
-      'paddingTop',
-      'paddingRight',
-      'paddingBottom',
-      'paddingLeft',
-      'fontStyle',
-      'fontVariant',
-      'fontWeight',
-      'fontStretch',
-      'fontSize',
-      'fontSizeAdjust',
-      'lineHeight',
-      'fontFamily',
-      'textAlign',
-      'textTransform',
-      'textIndent',
-      'textDecoration',
-      'letterSpacing',
-      'wordSpacing',
+      'overflow-x',
+      'overflow-y',
+      'border-top-width',
+      'border-right-width',
+      'border-bottom-width',
+      'border-left-width',
+      'border-style',
+      'padding-top',
+      'padding-right',
+      'padding-bottom',
+      'padding-left',
+      'font-style',
+      'font-variant',
+      'font-weight',
+      'font-stretch',
+      'font-size',
+      'font-size-adjust',
+      'line-height',
+      'font-family',
+      'text-align',
+      'text-transform',
+      'text-indent',
+      'text-decoration',
+      'letter-spacing',
+      'word-spacing',
     ];
 
     const div = this.range.getDocument().createElement('div');
@@ -550,7 +548,7 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     //should be
     const span = this.range.getDocument().createElement('span');
     //we give it no content as this represents the cursor
-    span.textContent = '&#x200B;';
+    span.textContent = '\u200B';
     div.appendChild(span);
 
     const span2 = this.range.getDocument().createElement('span');
@@ -565,6 +563,8 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     div.style.position = 'fixed';
     div.style.left = `${rect.left}px`;
     div.style.top = `${rect.top}px`;
+    // The element's outer size, so its borders and padding go inside it.
+    div.style.boxSizing = 'border-box';
     div.style.width = `${rect.width}px`;
     div.style.height = `${rect.height}px`;
     div.scrollTop = element.scrollTop;

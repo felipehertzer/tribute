@@ -1307,3 +1307,34 @@ describe('Tribute disabled items and the pointer', () => {
     detachTribute(tribute, input.id);
   });
 });
+
+describe('Tribute textarea menu position', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  it('places the menu at the trigger, measured in the textarea font, when the trigger is near the end of a line', async () => {
+    const wrapper = document.createElement('div');
+    wrapper.id = 'tribute-wrapper-div';
+    const textarea = document.createElement('textarea');
+    textarea.id = 'tribute-textarea';
+    textarea.style.cssText = 'width: 200px; height: 120px; font: 16px/20px monospace; padding: 0; border: 0; resize: none;';
+    wrapper.appendChild(textarea);
+    document.body.appendChild(wrapper);
+
+    const tribute = attachTribute({ values: people }, textarea.id);
+    await fillIn(textarea, 'aaaaaaaaaaaaaaaa @');
+
+    // The trigger is the 18th monospace character, still on the first line.
+    const rect = textarea.getBoundingClientRect();
+    const context = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    context.font = getComputedStyle(textarea).font;
+    const triggerLeft = rect.left + 17 * context.measureText('a').width;
+
+    const menu = (document.querySelector('.tribute-container') as HTMLElement).getBoundingClientRect();
+    expect(menu.left).to.be.closeTo(triggerLeft, 1);
+    expect(menu.top).to.be.closeTo(rect.top + 20, 3);
+
+    detachTribute(tribute, textarea.id);
+  });
+});
