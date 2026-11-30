@@ -21,13 +21,17 @@ class TributeMenuEvents<T extends {}> {
       false,
     );
 
-    this.removers.push(addHandler(this.tribute.range.getDocument(), 'mousedown', (event: Event) => this.click(event), false));
+    const doc = this.tribute.range.getDocument();
+    this.removers.push(addHandler(doc, 'mousedown', (event: Event) => this.click(event), false));
     this.removers.push(addHandler(window, 'resize', hideMenu));
 
     if (this.tribute.closeOnScroll === true) {
       this.removers.push(addHandler(window, 'scroll', hideMenu));
     } else if (this.tribute.closeOnScroll !== false) {
       this.removers.push(addHandler(this.tribute.closeOnScroll, 'scroll', hideMenu, false));
+    } else {
+      // The menu is placed against the viewport, so it follows the caret when the page or any box around it scrolls.
+      this.removers.push(addHandler(doc, 'scroll', (event: Event) => this.scroll(event), true));
     }
   }
 
@@ -35,6 +39,14 @@ class TributeMenuEvents<T extends {}> {
     for (const remover of this.removers) {
       remover();
     }
+  }
+
+  scroll(event: Event) {
+    const tribute = this.tribute;
+    if (!tribute.isActive || !tribute.current.element) return;
+    if (event.target instanceof Node && tribute.menu.element?.contains(event.target)) return;
+
+    tribute.range.positionMenuAtCaret(false);
   }
 
   click(event: Event) {

@@ -195,6 +195,7 @@ Collection object shown with defaults:
 
   // An option to hide the tribute when scrolled
   // defaults to false, can accept true, or a container to bind the scroll event to.
+  // With false the menu stays open and follows the caret when the page or a box around the element scrolls.
   closeOnScroll: false,
 
   // Set maximum number of items added to the input for the specific Collection, if no limit, set to null.

@@ -1116,4 +1116,52 @@ describe('closeOnScroll tests', () => {
 
     detachTribute(tribute, input.id);
   });
+
+  it('keeps the menu at the caret when a scroll container around the element scrolls', async () => {
+    const input = createDomElement('contenteditable');
+    const scroller = input.parentElement as HTMLElement;
+    scroller.style.cssText = 'height: 200px; overflow: auto; padding-top: 60px;';
+    const filler = document.createElement('div');
+    filler.style.height = '1000px';
+    scroller.appendChild(filler);
+
+    const tribute = attachTribute({ values: people }, input.id);
+    await fillIn(input, '@');
+
+    const menu = document.querySelector('.tribute-container') as HTMLElement;
+    const top = menu.getBoundingClientRect().top;
+    scroller.scrollTop = 40;
+    await delay(50);
+
+    expect(tribute.isActive).to.be.true;
+    expect(menu.getBoundingClientRect().top).to.be.closeTo(top - 40, 1);
+
+    detachTribute(tribute, input.id);
+  });
+
+  it('keeps the menu at the caret when the page scrolls', async () => {
+    const input = createDomElement('contenteditable');
+    const filler = document.createElement('div');
+    filler.style.height = '3000px';
+    (input.parentElement as HTMLElement).appendChild(filler);
+
+    const tribute = attachTribute({ values: people }, input.id);
+    await fillIn(input, '@');
+
+    const menu = document.querySelector('.tribute-container') as HTMLElement;
+    const top = menu.getBoundingClientRect().top;
+    window.scrollTo(0, 40);
+    await delay(50);
+
+    expect(tribute.isActive).to.be.true;
+    expect(menu.getBoundingClientRect().top).to.be.closeTo(top - 40, 1);
+
+    window.scrollTo(0, 0);
+    detachTribute(tribute, input.id);
+  });
 });
+
+const people = [
+  { key: 'Jordan Humphreys', value: 'Jordan Humphreys' },
+  { key: 'Sir Walter Riley', value: 'Sir Walter Riley' },
+];
