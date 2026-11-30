@@ -1,6 +1,6 @@
 {
   "name": "@felipehertzer/tributejs",
-  "version": "6.2.9",
+  "version": "6.2.10",
   "description": "Native ES6 @mentions",
   "exports": {
     ".": {
