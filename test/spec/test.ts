@@ -1165,3 +1165,66 @@ const people = [
   { key: 'Jordan Humphreys', value: 'Jordan Humphreys' },
   { key: 'Sir Walter Riley', value: 'Sir Walter Riley' },
 ];
+
+const menuItemTexts = () => Array.from(document.querySelectorAll('.tribute-container li'), (li) => li.textContent);
+
+describe('Tribute values callbacks', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  it('shows the results for the latest query when the responses come back out of order', async () => {
+    const input = createDomElement();
+    const callbacks = new Map<string, (items: typeof people) => void>();
+    const tribute = attachTribute(
+      {
+        values: (text: string, cb: (items: typeof people) => void) => {
+          callbacks.set(text, cb);
+        },
+      },
+      input.id,
+    );
+
+    await fillIn(input, '@jo');
+    callbacks.get('jo')?.([{ key: 'Jordan Humphreys', value: 'Jordan Humphreys' }]);
+    callbacks.get('j')?.([{ key: 'Joe Stale', value: 'Joe Stale' }]);
+
+    expect(menuItemTexts()).to.deep.equal(['Jordan Humphreys']);
+
+    detachTribute(tribute, input.id);
+  });
+
+  it('ignores a response that comes back after its menu was closed', async () => {
+    const input = createDomElement();
+    let lateCallback: ((items: typeof people) => void) | undefined;
+    const tribute = attachTribute(
+      {
+        collection: [
+          {
+            trigger: '@',
+            values: (_text: string, cb: (items: typeof people) => void) => {
+              lateCallback = cb;
+            },
+          },
+          { trigger: '#', values: [{ key: 'Tag', value: 'Tag' }] },
+        ],
+      },
+      input.id,
+    );
+
+    await fillIn(input, '@');
+    await press('Escape');
+    expect(tribute.isActive).to.be.false;
+
+    await fillIn(input, ' #');
+    expect(menuItemTexts()).to.deep.equal(['Tag']);
+
+    lateCallback?.(people);
+    expect(menuItemTexts()).to.deep.equal(['Tag']);
+
+    await press('Enter');
+    expect(input.value).to.equal('@ #Tag ');
+
+    detachTribute(tribute, input.id);
+  });
+});

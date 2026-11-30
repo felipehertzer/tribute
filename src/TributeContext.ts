@@ -11,6 +11,7 @@ class TributeContext<T extends {}> implements ITributeContext<T> {
   selectedPath?: (number | undefined)[];
   selectedOffset?: number;
   trigger?: string;
+  #query = 0;
 
   constructor(tribute: ITribute<T>) {
     this.tribute = tribute;
@@ -37,9 +38,11 @@ class TributeContext<T extends {}> implements ITributeContext<T> {
     if (ul === null) throw new Error('menu do not have "ul" element');
 
     const collection = this.collection;
+    const query = ++this.#query;
     const processor = (values: T[]) => {
-      // Tribute may not be active any more by the time the value callback returns
-      if (!this.tribute.isActive) {
+      // An async answer can come back after the menu closed, or after a later query's answer: only the latest query of
+      // the open menu is shown.
+      if (!this.tribute.isActive || this.tribute.current !== this || query !== this.#query) {
         return;
       }
 
