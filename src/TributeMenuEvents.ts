@@ -39,6 +39,7 @@ class TributeMenuEvents<T extends {}> {
     for (const remover of this.removers) {
       remover();
     }
+    this.removers = [];
   }
 
   scroll(event: Event) {

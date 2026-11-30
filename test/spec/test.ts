@@ -1228,3 +1228,53 @@ describe('Tribute values callbacks', () => {
     detachTribute(tribute, input.id);
   });
 });
+
+describe('Tribute on several elements', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  it('keeps the other elements working when one is detached', async () => {
+    const first = createDomElement('first');
+    const second = createDomElement('second');
+    const tribute = new Tribute({ values: people });
+    tribute.attach([first, second]);
+
+    await fillIn(first, '@');
+    await press('Escape');
+    tribute.detach(first);
+    await delay(10);
+
+    await fillIn(second, '@');
+    const menu = document.querySelector('.tribute-container');
+    expect(tribute.isActive).to.be.true;
+    expect(menu?.isConnected).to.be.true;
+    expect(menuItemTexts()).to.deep.equal(['Jordan Humphreys', 'Sir Walter Riley']);
+
+    await press('Enter');
+    expect(second.value).to.equal('@Jordan Humphreys ');
+
+    tribute.detach(second);
+    await delay(10);
+    expect(document.querySelector('.tribute-container')).to.equal(null);
+  });
+
+  it('shows the menu again when an element is attached after the last one was detached', async () => {
+    const first = createDomElement('first');
+    const tribute = new Tribute({ values: people });
+    tribute.attach(first);
+    await fillIn(first, '@');
+    await press('Escape');
+    tribute.detach(first);
+    await delay(10);
+
+    const second = createDomElement('second');
+    tribute.attach(second);
+    await fillIn(second, '@');
+
+    expect(document.querySelector('.tribute-container')?.isConnected).to.be.true;
+    expect(menuItemTexts()).to.deep.equal(['Jordan Humphreys', 'Sir Walter Riley']);
+
+    tribute.detach(second);
+  });
+});

@@ -72,6 +72,7 @@ class Tribute<T extends {}> implements ITribute<T> {
   range: ITributeRange<T>;
   search: ITributeSearch<T>;
   current: ITributeContext<T>;
+  private readonly attached = new Set<HTMLElement>();
 
   constructor(args: Partial<TributeCollection<T> & TributeTemplate<T> & TributeArgument<T>>) {
     const compactArgs = compactObject(args);
@@ -153,6 +154,7 @@ class Tribute<T extends {}> implements ITribute<T> {
 
     this.ensureEditable(el);
     this.events.bind(el);
+    this.attached.add(el);
     el.setAttribute('data-tribute', 'true');
   }
 
@@ -256,17 +258,21 @@ class Tribute<T extends {}> implements ITribute<T> {
     }
   }
 
-  _detach(el: HTMLElement & { tributeMenu?: HTMLElement }): void {
+  _detach(el: HTMLElement): void {
     this.events.unbind(el);
-    if (el.tributeMenu) {
-      this.menuEvents.unbind(el.tributeMenu);
-    }
+    this.attached.delete(el);
 
     setTimeout(() => {
       el.removeAttribute('data-tribute');
-      this.isActive = false;
-      if (el.tributeMenu) {
-        el.tributeMenu.remove();
+      if (this.current.element === el) {
+        this.hideMenu();
+      }
+
+      // The menu is shared by the attached elements: it goes with the last one, and comes back on the next attach.
+      if (this.attached.size === 0 && this.menu.element) {
+        this.isActive = false;
+        this.menuEvents.unbind(this.menu.element);
+        this.menu.remove();
       }
     });
   }

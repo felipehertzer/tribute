@@ -10,7 +10,7 @@ type ActiveTrigger = {
 };
 
 class TributeEvents<T extends {}> {
-  removers: (() => void)[];
+  removers: WeakMap<EventTarget, (() => void)[]>;
   tribute: ITribute<T>;
   inputEvent: boolean;
   commandEvent?: boolean;
@@ -20,13 +20,14 @@ class TributeEvents<T extends {}> {
 
   constructor(tribute: ITribute<T>) {
     this.tribute = tribute;
-    this.removers = [];
+    this.removers = new WeakMap();
     this.inputEvent = false;
     this.compositionFilter = new CompositionFilter();
   }
 
   bind(element: EventTarget) {
-    this.removers.push(
+    this.unbind(element);
+    this.removers.set(element, [
       addHandler(element, 'compositionstart', (event: Event) => {
         this.compositionFilter.compositionstart(event);
       }),
@@ -48,13 +49,14 @@ class TributeEvents<T extends {}> {
       addHandler(element, 'input', (event: Event) => {
         this.input(event);
       }),
-    );
+    ]);
   }
 
-  unbind(_element: EventTarget) {
-    for (const remover of this.removers) {
+  unbind(element: EventTarget) {
+    for (const remover of this.removers.get(element) ?? []) {
       remover();
     }
+    this.removers.delete(element);
   }
 
   keydown(event: Event) {

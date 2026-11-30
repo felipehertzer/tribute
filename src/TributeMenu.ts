@@ -25,6 +25,15 @@ class TributeMenu<T extends { disabled?: boolean }> implements ITributeMenu<T> {
     return this.element;
   }
 
+  remove() {
+    this.remover?.();
+    this.remover = undefined;
+    this.element?.remove();
+    this.element = null;
+    this.ul = undefined;
+    this.selected = 0;
+  }
+
   activate() {
     this.selected = 0;
     window.setTimeout(() => {
