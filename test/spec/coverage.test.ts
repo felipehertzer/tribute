@@ -375,8 +375,9 @@ describe('Menu coverage', () => {
     expect(menuElement.querySelectorAll('li')).to.have.length(2);
     expect(menuElement.querySelector('li')?.getAttribute('data-disabled')).to.equal('true');
 
+    // The disabled item can't take the selection: it stays on the first enabled one.
     tribute.menu.setActiveLi(0);
-    expect(tribute.menu.selected).to.equal(0);
+    expect(tribute.menu.selected).to.equal(1);
 
     tribute.menu.selected = -1;
     tribute.menu.up(2);

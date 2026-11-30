@@ -1278,3 +1278,32 @@ describe('Tribute on several elements', () => {
     tribute.detach(second);
   });
 });
+
+describe('Tribute disabled items and the pointer', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  it('does not select a disabled item the pointer moved over', async () => {
+    const input = createDomElement();
+    const tribute = attachTribute(
+      {
+        selectTemplate: (item) => item.original.value,
+        values: [
+          { key: 'First item', value: 'First item' },
+          { key: 'Second item (disabled)', value: 'Second item (disabled)', disabled: true },
+        ],
+      },
+      input.id,
+    );
+    await fillIn(input, '@');
+
+    const disabled = document.querySelectorAll('.tribute-container li')[1] as HTMLElement;
+    disabled.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementY: 1 }));
+    await press('Enter');
+
+    expect(input.value).to.equal('First item ');
+
+    detachTribute(tribute, input.id);
+  });
+});

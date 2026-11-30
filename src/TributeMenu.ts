@@ -109,6 +109,8 @@ class TributeMenu<T extends { disabled?: boolean }> implements ITributeMenu<T> {
   setActiveLi(index?: number) {
     if (this.element === null) return;
     if (!this.tribute.current.collection) return;
+    // A disabled item can't be picked, so the pointer passing over it leaves the selection where it was.
+    if (typeof index === 'number' && this.items[index]?.getAttribute('data-disabled') === 'true') return;
 
     const selectClass = this.tribute.current.collection.selectClass;
     const lis = this.items;
