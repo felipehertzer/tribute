@@ -937,11 +937,10 @@ describe('Tribute loadingItemTemplate', () => {
       const loadingItemTemplate = document.querySelectorAll('.loading');
       expect(loadingItemTemplate.length).to.equal(1);
 
-      setTimeout(() => {
-        const popupList = document.querySelectorAll('.tribute-container > ul > li');
-        expect(popupList.length).to.equal(1);
-        detachTribute(tribute, input.id);
-      }, 1000);
+      await delay(600);
+      const popupList = document.querySelectorAll('.tribute-container > ul > li');
+      expect(popupList.length).to.equal(1);
+      detachTribute(tribute, input.id);
     });
   });
 });
