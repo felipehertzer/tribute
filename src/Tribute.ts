@@ -1,4 +1,4 @@
-import { compactObject, isJQuery, isKeyOfObject, isNotTextAreaOrInput } from './helpers';
+import { compactObject, isElement, isJQuery, isKeyOfObject, isNotTextAreaOrInput } from './helpers';
 import TributeContext from './TributeContext';
 import TributeEvents from './TributeEvents';
 import TributeMenu from './TributeMenu';
@@ -135,15 +135,10 @@ class Tribute<T extends {}> implements ITribute<T> {
       throw new Error('[Tribute] Must pass in a DOM node or NodeList.');
     }
 
-    // Is el an Array/Array-like object?
-    if (_el instanceof NodeList || _el instanceof HTMLCollection || Array.isArray(_el)) {
-      for (const e of _el) {
-        if (e instanceof HTMLElement) {
-          this._attach(e);
-        }
+    for (const e of isElement(_el) ? [_el] : _el) {
+      if (isElement(e)) {
+        this._attach(e);
       }
-    } else {
-      this._attach(_el);
     }
   }
 
@@ -246,25 +241,20 @@ class Tribute<T extends {}> implements ITribute<T> {
     // Check if it is a jQuery collection
     const _el = isJQuery(el) ? el.get() : el;
 
-    // Is el an Array/Array-like object?
-    if (_el instanceof NodeList || _el instanceof HTMLCollection || Array.isArray(_el)) {
-      for (const e of _el) {
-        if (e instanceof HTMLElement) {
-          this._detach(e);
-        }
+    for (const e of isElement(_el) ? [_el] : _el) {
+      if (isElement(e)) {
+        this._detach(e);
       }
-    } else {
-      this._detach(_el);
     }
   }
 
   _detach(el: HTMLElement): void {
     this.events.unbind(el);
     this.attached.delete(el);
+    el.removeAttribute('data-tribute');
 
     setTimeout(() => {
-      el.removeAttribute('data-tribute');
-      if (this.current.element === el) {
+      if (this.current.element === el && !this.attached.has(el)) {
         this.hideMenu();
       }
 

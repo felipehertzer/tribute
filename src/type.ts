@@ -88,6 +88,7 @@ export interface ITributeEvents {
 export interface ITributeRange<T extends {}> {
   element?: HTMLElement;
   getDocument(): Document;
+  getWindow(): Window;
   positionMenuAtCaret(scrollTo?: boolean): void;
   replaceTriggerText(text: string | HTMLElement, requireLeadingSpace: boolean, hasTrailingSpace: boolean, originalEvent: Event, item: TributeItem<T>): void;
   getTrigger(charCode?: number): string | undefined;

@@ -5,12 +5,27 @@ export function addHandler(element: EventTarget, ...args: [string, (event: Event
   return () => element.removeEventListener(...args);
 }
 
+// An iframe's elements and events are of its own window's classes, so `instanceof` with this window's is false for them:
+// these look at what the value has instead.
+export function isNode(value: unknown): value is Node {
+  return typeof value === 'object' && value !== null && 'nodeType' in value;
+}
+
+export function isElement(value: unknown): value is HTMLElement {
+  return isNode(value) && value.nodeType === Node.ELEMENT_NODE;
+}
+
+/** Whether a key event names its key: the ones a browser sends as it fills in a saved value don't. */
+export function isKeyboardEvent(event: Event): event is KeyboardEvent {
+  return 'key' in event;
+}
+
 export function isNotTextAreaOrInput(element: HTMLElement) {
   return element.nodeName !== 'INPUT' && element.nodeName !== 'TEXTAREA';
 }
 
 export function isTextAreaOrInput(element: unknown): element is HTMLInputElement | HTMLTextAreaElement {
-  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  return isElement(element) && !isNotTextAreaOrInput(element);
 }
 
 export function isKeyOfObject<T extends object>(key: string | number | symbol, obj: T | undefined): key is keyof T {

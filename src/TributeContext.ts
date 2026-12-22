@@ -79,7 +79,7 @@ class TributeContext<T extends {}> implements ITributeContext<T> {
       return;
     }
 
-    if (element !== document.activeElement) {
+    if (element !== element.ownerDocument.activeElement) {
       this.placeCaretAtEnd(element);
     }
 
@@ -88,7 +88,7 @@ class TributeContext<T extends {}> implements ITributeContext<T> {
     this.element = element;
 
     if (element.isContentEditable) {
-      this.insertTextAtCursor(this.collection.trigger);
+      this.insertTextAtCursor(element.ownerDocument, this.collection.trigger);
     } else if (isTextAreaOrInput(element)) {
       this.insertAtCaret(element, this.collection.trigger);
     }
@@ -117,22 +117,22 @@ class TributeContext<T extends {}> implements ITributeContext<T> {
   // TODO: make sure this works for inputs/textareas
   private placeCaretAtEnd(el: HTMLElement) {
     el.focus();
-    const range = document.createRange();
+    const range = el.ownerDocument.createRange();
     range.selectNodeContents(el);
     range.collapse(false);
-    const sel = window.getSelection();
+    const sel = el.ownerDocument.getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
   }
 
   // for contenteditable
-  private insertTextAtCursor(text: string): void {
-    const sel = window.getSelection();
+  private insertTextAtCursor(doc: Document, text: string): void {
+    const sel = doc.getSelection();
     const range = sel?.getRangeAt(0);
     if (!sel || !range) return;
 
     range.deleteContents();
-    const textNode = document.createTextNode(text);
+    const textNode = doc.createTextNode(text);
     range.insertNode(textNode);
     range.selectNodeContents(textNode);
     range.collapse(false);

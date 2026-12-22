@@ -1,4 +1,4 @@
-import { addHandler, debounce } from './helpers';
+import { addHandler, debounce, isElement, isNode } from './helpers';
 import type { ITribute } from './type';
 
 class TributeMenuEvents<T extends {}> {
@@ -23,10 +23,11 @@ class TributeMenuEvents<T extends {}> {
 
     const doc = this.tribute.range.getDocument();
     this.removers.push(addHandler(doc, 'mousedown', (event: Event) => this.click(event), false));
-    this.removers.push(addHandler(window, 'resize', hideMenu));
+    const view = this.tribute.range.getWindow();
+    this.removers.push(addHandler(view, 'resize', hideMenu));
 
     if (this.tribute.closeOnScroll === true) {
-      this.removers.push(addHandler(window, 'scroll', hideMenu));
+      this.removers.push(addHandler(view, 'scroll', hideMenu));
     } else if (this.tribute.closeOnScroll !== false) {
       this.removers.push(addHandler(this.tribute.closeOnScroll, 'scroll', hideMenu, false));
     } else {
@@ -45,7 +46,7 @@ class TributeMenuEvents<T extends {}> {
   scroll(event: Event) {
     const tribute = this.tribute;
     if (!tribute.isActive || !tribute.current.element) return;
-    if (event.target instanceof Node && tribute.menu.element?.contains(event.target)) return;
+    if (isNode(event.target) && tribute.menu.element?.contains(event.target)) return;
 
     tribute.range.positionMenuAtCaret(false);
   }
@@ -53,14 +54,14 @@ class TributeMenuEvents<T extends {}> {
   click(event: Event) {
     const element = event.target;
     const tribute = this.tribute;
-    if (!tribute.current || !(element instanceof HTMLElement)) return;
+    if (!tribute.current || !isElement(element)) return;
 
     if (tribute.menu.element?.contains(element)) {
       event.preventDefault();
       event.stopPropagation();
 
       const li = element.closest('li');
-      if (!(li instanceof HTMLElement)) return;
+      if (!li) return;
 
       if (li.getAttribute('data-disabled') === 'true') {
         return;

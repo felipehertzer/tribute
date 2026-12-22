@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { debounce, isJQuery, isKeyOfObject } from '../../src/helpers';
 import Tribute from '../../src/index';
 import type { Collection } from '../../src/type';
@@ -99,9 +99,43 @@ describe('Utility coverage', () => {
     tribute.autocompleteSeparator = null;
     expect(tribute.search.match('word', 'word')?.rendered).to.equal('word');
 
+    // Only the last word typed is looked for.
     tribute.autocompleteSeparator = /\s+/;
-    expect(tribute.search.traverse('abc', { split: () => [] } as never, 0, 0, [])).to.equal(undefined);
-    expect(tribute.search.traverse('abc', { split: () => [{ length: 1 }] } as never, 0, 0, [])).to.equal(undefined);
+    expect(tribute.search.match('phil jo', 'Jordan', { pre: '<', post: '>' })?.rendered).to.equal('<J><o>rdan');
+    expect(tribute.search.match('phil ', 'Jordan')?.rendered).to.equal('Jordan');
+  });
+
+  it('highlights the best match, the earliest of equal ones', () => {
+    const tribute = new Tribute<{ value: string }>({ values: [] });
+
+    // Every way to place the letters, best score first: what the search has to find without trying them all.
+    const everyMatch = (word: string, text: string, from = 0, run = 0): { score: number; at: number[] }[] => {
+      if (word === '') return [{ score: 0, at: [] }];
+      return [...text].flatMap((letter, index) => {
+        if (index < from || letter !== word[0]) return [];
+        const adjacent = index === from ? run + 1 : 1;
+        return everyMatch(word.slice(1), text, index + 1, adjacent).map(({ score, at }) => ({ score: score + adjacent, at: [index, ...at] }));
+      });
+    };
+    const texts = ['abcabc', 'aabbab', 'abababab', 'cabbage abba', 'bbbbab', 'acacabab', 'aaaaaa', 'cba'];
+    for (const text of texts) {
+      for (const word of ['', 'a', 'ab', 'ba', 'aab', 'abb', 'abab', 'cab', 'aaaa', 'bca']) {
+        const [first] = everyMatch(word, text).sort((x, y) => y.score - x.score);
+        const rendered = first && [...text].map((letter, index) => (first.at.includes(index) ? `[${letter}]` : letter)).join('');
+
+        const match = tribute.search.match(word, text, { pre: '[', post: ']' });
+        expect(match, `${word} in ${text}`).to.deep.equal(first ? { rendered, score: first.score } : null);
+      }
+    }
+  });
+
+  it('finds a word quickly in a name that repeats its letters', () => {
+    const tribute = new Tribute<{ value: string }>({ values: [] });
+
+    // 30 a's hold 15 in 155 million ways.
+    const start = performance.now();
+    expect(tribute.search.match('a'.repeat(15), 'a'.repeat(30))?.score).to.equal(120);
+    expect(performance.now() - start).to.be.below(200);
   });
 });
 
@@ -128,6 +162,48 @@ describe('Tribute API coverage', () => {
 
     tribute.attach({ jquery: '3.7.0', get: () => [input] });
     expect(input.getAttribute('data-tribute')).to.equal('true');
+  });
+
+  it('stays attached when attached again straight after a detach', async () => {
+    const input = createDomElement();
+    const tribute = new Tribute({ values });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    tribute.attach(input);
+    tribute.detach(input);
+    tribute.attach(input);
+    await delay();
+    expect(input.getAttribute('data-tribute')).to.equal('true');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('offers and inserts a mention in an iframe', async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const inside = iframe.contentWindow as Window & typeof globalThis;
+    const editor = inside.document.createElement('div');
+    inside.document.body.appendChild(editor);
+    const tribute = new Tribute({ values, iframe });
+    tribute.attach(editor);
+
+    editor.focus();
+    editor.textContent = '@';
+    inside.getSelection()?.collapse(editor.firstChild, 1);
+    editor.dispatchEvent(new inside.KeyboardEvent('keydown', { key: '@', bubbles: true }));
+    editor.dispatchEvent(new inside.InputEvent('input', { data: '@', bubbles: true }));
+    editor.dispatchEvent(new inside.KeyboardEvent('keyup', { key: '@', bubbles: true }));
+
+    const menu = inside.document.querySelector<HTMLElement>('.tribute-container');
+    expect(menu?.querySelectorAll('li')).to.have.length(values.length);
+    expect(menu?.style.display).to.equal('block');
+
+    menu?.querySelector('li')?.dispatchEvent(new inside.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(editor.querySelector('.tribute-mention')?.textContent).to.equal(`@${values[0].value}`);
+
+    tribute.detach(editor);
+    await delay();
+    iframe.remove();
   });
 
   it('rejects missing elements and warns on duplicate attachment', () => {
@@ -572,13 +648,10 @@ describe('Context coverage', () => {
     tribute.current.showMenuForCollection(editable, tribute.collection[0]);
     expect(editable.innerHTML).to.equal('');
 
-    const originalGetSelection = window.getSelection;
-    Object.defineProperty(window, 'getSelection', { configurable: true, value: () => null });
-    try {
-      (tribute.current as never as { insertTextAtCursor: (text: string) => void }).insertTextAtCursor('@');
-    } finally {
-      Object.defineProperty(window, 'getSelection', { configurable: true, value: originalGetSelection });
-    }
+    const getSelection = vi.spyOn(document, 'getSelection').mockReturnValue(null);
+    tribute.current.showMenuForCollection(editable, tribute.collection[0]);
+    getSelection.mockRestore();
+    expect(editable.innerHTML).to.equal('');
 
     const numberInput = document.createElement('input');
     numberInput.type = 'number';
@@ -594,18 +667,14 @@ describe('Range coverage', () => {
     clearDom();
   });
 
-  it('covers document, selection, offscreen, and scroll helpers', () => {
+  it('covers document, selection, and scroll helpers', () => {
     const input = createDomElement();
     const tribute = attachTribute({ values }, input.id);
     const range = tribute.range as never as {
       getDocument: () => Document;
       getWindowSelection: () => Selection | null;
-      isMenuOffScreen: (coordinates: object, dimensions: { width: number; height: number }) => object;
-      menuContainerIsBody: boolean;
       scrollIntoView: () => void;
     };
-
-    expect(range.menuContainerIsBody).to.equal(true);
 
     const iframe = document.createElement('iframe');
     document.body.appendChild(iframe);
@@ -619,25 +688,6 @@ describe('Range coverage', () => {
     tribute.collection[0].shadowRoot = { getSelection: () => selection } as never;
     expect(range.getWindowSelection()).to.equal(selection);
     tribute.collection[0].shadowRoot = null;
-
-    expect(range.isMenuOffScreen({ top: -1, left: -1 }, { width: 10, height: 10 })).to.deep.equal({
-      top: true,
-      right: false,
-      bottom: false,
-      left: true,
-    });
-    expect(range.isMenuOffScreen({ right: -1, bottom: -1 }, { width: 10, height: 10 })).to.deep.equal({
-      top: false,
-      right: false,
-      bottom: false,
-      left: false,
-    });
-    expect(range.isMenuOffScreen({}, { width: 10, height: 10 })).to.deep.equal({
-      top: undefined,
-      right: undefined,
-      bottom: undefined,
-      left: undefined,
-    });
 
     const menu = document.createElement('div');
     Object.defineProperty(menu, 'getBoundingClientRect', {

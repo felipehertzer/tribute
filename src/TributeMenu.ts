@@ -1,4 +1,4 @@
-import { addHandler } from './helpers';
+import { addHandler, isElement } from './helpers';
 import type { Collection, Coordinate, ITribute, ITributeMenu, TributeItem } from './type';
 
 class TributeMenu<T extends { disabled?: boolean }> implements ITributeMenu<T> {
@@ -238,7 +238,7 @@ class TributeMenu<T extends { disabled?: boolean }> implements ITributeMenu<T> {
       this.remover();
     }
     this.remover = addHandler(ul, 'mousemove', (e: Event) => {
-      if (!(e.target instanceof HTMLElement)) return;
+      if (!isElement(e.target)) return;
       if (!e.target.matches('li[data-index]')) return;
 
       const index = e.target.dataset.index;
@@ -268,7 +268,7 @@ class TributeMenu<T extends { disabled?: boolean }> implements ITributeMenu<T> {
     }
     // remove all content in the li and append the content of menuItemTemplate
     const menuItemDomOrString = collection.menuItemTemplate !== null ? collection.menuItemTemplate(item, this.tribute) : '';
-    if (menuItemDomOrString instanceof Element) {
+    if (isElement(menuItemDomOrString)) {
       li.innerHTML = '';
       li.appendChild(menuItemDomOrString);
     } else {

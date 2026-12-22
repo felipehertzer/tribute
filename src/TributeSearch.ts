@@ -1,6 +1,46 @@
 // Thanks to https://github.com/mattyork/fuzzy
 import type { ITribute, ITributeSearch, TributeItem, TributeSearchOpts } from './type';
 
+/** The letters still to match, from one of them on: where it is, the score they add and the ones after it. */
+type Tail = { index: number; score: number; next?: Tail };
+
+/**
+ * Finds the letters of `word` in `text`, in order. A letter scores one, plus one for each matched letter right before it,
+ * and the best total wins; of equal ones, the earliest.
+ *
+ * The best way to place the letters left depends only on where the last one was and how many adjacent ones it ended, so
+ * each of those cases is worked out once: trying every placement takes seconds on a name that repeats its letters.
+ */
+function bestMatch(text: string, word: string): { score: number; indices: number[] } | undefined {
+  const known = new Map<string, Tail | undefined>();
+
+  const find = (from: number, letter: number, run: number): Tail | undefined => {
+    const key = `${from} ${letter} ${run}`;
+    if (known.has(key)) return known.get(key);
+
+    let best: Tail | undefined;
+    for (let index = text.indexOf(word.charAt(letter), from); index > -1; index = text.indexOf(word.charAt(letter), index + 1)) {
+      const adjacent = index === from ? run + 1 : 1;
+      const next = letter + 1 < word.length ? find(index + 1, letter + 1, adjacent) : undefined;
+      // The letters after this one aren't there, so they aren't after a later one either.
+      if (!next && letter + 1 < word.length) break;
+
+      const score = adjacent + (next?.score ?? 0);
+      if (!best || score > best.score) best = { index, score, next };
+    }
+    known.set(key, best);
+    return best;
+  };
+
+  if (word === '') return { score: 0, indices: [] };
+  const first = find(0, 0, 0);
+  if (!first) return undefined;
+
+  const indices: number[] = [];
+  for (let tail: Tail | undefined = first; tail; tail = tail.next) indices.push(tail.index);
+  return { score: first.score, indices };
+}
+
 class TributeSearch<T extends {}> implements ITributeSearch<T> {
   tribute: ITribute<T>;
 
@@ -30,78 +70,16 @@ class TributeSearch<T extends {}> implements ITributeSearch<T> {
 
     const _pattern = (_opts.caseSensitive && pattern) || pattern.toLowerCase();
 
-    const patternCache = this.traverse(compareString, _pattern, 0, 0, []);
-    if (!patternCache) {
+    // Only the last word typed is looked for.
+    const separator = this.tribute.autocompleteSeparator;
+    const best = bestMatch(compareString, separator ? (_pattern.split(separator).pop() ?? '') : _pattern);
+    if (!best) {
       return null;
     }
     return {
-      rendered: this.render(string, patternCache.cache, pre, post),
-      score: patternCache.score,
+      rendered: this.render(string, best.indices, pre, post),
+      score: best.score,
     };
-  }
-
-  traverse(string: string, pattern: string, stringIndex: number, patternIndex: number, patternCache: number[]): { score: number; cache: number[] } | undefined {
-    // if the pattern search at end
-    const _pattern = this.tribute.autocompleteSeparator ? pattern.split(this.tribute.autocompleteSeparator).splice(-1)[0] : pattern;
-    if (typeof _pattern === 'undefined') return;
-
-    if (_pattern.length === patternIndex) {
-      // calculate score and copy the cache containing the indices where it's found
-      return {
-        score: this.calculateScore(patternCache),
-        cache: patternCache.slice(),
-      };
-    }
-
-    // if string at end or remaining pattern > remaining string
-    if (string.length === stringIndex || _pattern.length - patternIndex > string.length - stringIndex) {
-      return undefined;
-    }
-
-    const c = _pattern[patternIndex];
-    if (!c) return;
-    let index = string.indexOf(c, stringIndex);
-    let best: { score: number; cache: number[] } | undefined;
-    let temp: { score: number; cache: number[] } | undefined;
-
-    while (index > -1) {
-      patternCache.push(index);
-      temp = this.traverse(string, pattern, index + 1, patternIndex + 1, patternCache);
-      patternCache.pop();
-
-      // if downstream traversal failed, return best answer so far
-      if (!temp) {
-        return best;
-      }
-
-      if (!best || best.score < temp.score) {
-        best = temp;
-      }
-
-      index = string.indexOf(c, index + 1);
-    }
-
-    return best;
-  }
-
-  calculateScore(patternCache: number[]) {
-    let score = 0;
-    let temp = 1;
-
-    patternCache.forEach((index, i) => {
-      if (i > 0) {
-        const prev = patternCache[i - 1];
-        if (typeof prev !== 'undefined' && prev + 1 === index) {
-          temp += 1;
-        } else {
-          temp = 1;
-        }
-      }
-
-      score += temp;
-    });
-
-    return score;
   }
 
   render(string: string, indices: number[], pre: string, post: string) {

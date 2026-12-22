@@ -1,5 +1,5 @@
 // Thanks to https://github.com/jeff-collins/ment.io
-import { isTextAreaOrInput } from './helpers.js';
+import { isElement, isNode, isTextAreaOrInput } from './helpers';
 import type { Coordinate, ITribute, ITributeRange, TributeItem, TriggerInfo } from './type';
 
 type Rect = {
@@ -73,6 +73,11 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
     return iframe.contentWindow.document;
   }
 
+  /** The window the menu is shown in: an iframe's own, where the caret and the menu are measured. */
+  getWindow(): Window {
+    return this.getDocument().defaultView ?? window;
+  }
+
   positionMenuAtCaret(scrollTo: boolean) {
     const info = this.triggerInfoParser.getTriggerInfo(false, this.tribute.hasTrailingSpace, true, this.tribute.allowSpaces);
 
@@ -87,10 +92,6 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
     if (scrollTo) {
       this.scrollIntoView();
     }
-  }
-
-  get menuContainerIsBody() {
-    return this.tribute.menuContainer === document.body || !this.tribute.menuContainer;
   }
 
   replaceTriggerText(text: string | HTMLElement, requireLeadingSpace: boolean, hasTrailingSpace: boolean, originalEvent: Event, item: TributeItem<T>) {
@@ -139,39 +140,8 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
     return this.rangeHandler.getTextPrecedingCurrentSelection(this.element);
   }
 
-  isMenuOffScreen(coordinates: Coordinate, menuDimensions: { width: number; height: number }) {
-    const windowWidth = window.innerWidth;
-    const windowHeight = window.innerHeight;
-    const doc = document.documentElement;
-    const windowLeft = (window.pageXOffset || doc.scrollLeft) - (doc.clientLeft || 0);
-    const windowTop = (window.pageYOffset || doc.scrollTop) - (doc.clientTop || 0);
-
-    const menuTop =
-      typeof coordinates.top === 'number'
-        ? coordinates.top
-        : typeof coordinates.bottom === 'number'
-          ? windowTop + windowHeight - coordinates.bottom - menuDimensions.height
-          : undefined;
-    const menuRight =
-      typeof coordinates.right === 'number' ? coordinates.right : typeof coordinates.left === 'number' ? coordinates.left + menuDimensions.width : undefined;
-    const menuBottom =
-      typeof coordinates.bottom === 'number' ? coordinates.bottom : typeof coordinates.top === 'number' ? coordinates.top + menuDimensions.height : undefined;
-    const menuLeft =
-      typeof coordinates.left === 'number'
-        ? coordinates.left
-        : typeof coordinates.right === 'number'
-          ? windowLeft + windowWidth - coordinates.right - menuDimensions.width
-          : undefined;
-
-    return {
-      top: typeof menuTop === 'number' ? menuTop < Math.floor(windowTop) : undefined,
-      right: typeof menuRight === 'number' ? menuRight > Math.ceil(windowLeft + windowWidth) : undefined,
-      bottom: typeof menuBottom === 'number' ? menuBottom > Math.ceil(windowTop + windowHeight) : undefined,
-      left: typeof menuLeft === 'number' ? menuLeft < Math.floor(windowLeft) : undefined,
-    };
-  }
-
   scrollIntoView(_elem?: unknown) {
+    const view = this.getWindow();
     const reasonableBuffer = 20;
     let clientRect: DOMRect | undefined;
     const maxScrollDisplacement = 100;
@@ -180,7 +150,7 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
     if (e === null) return;
 
     while (clientRect === undefined || clientRect.height === 0) {
-      if (e instanceof HTMLElement) {
+      if (isElement(e)) {
         clientRect = e.getBoundingClientRect();
       }
 
@@ -196,21 +166,21 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
     const elemBottom = elemTop + clientRect.height;
 
     if (elemTop < 0) {
-      window.scrollTo(0, window.pageYOffset + clientRect.top - reasonableBuffer);
-    } else if (elemBottom > window.innerHeight) {
-      let maxY = window.pageYOffset + clientRect.top - reasonableBuffer;
+      view.scrollTo(0, view.pageYOffset + clientRect.top - reasonableBuffer);
+    } else if (elemBottom > view.innerHeight) {
+      let maxY = view.pageYOffset + clientRect.top - reasonableBuffer;
 
-      if (maxY - window.pageYOffset > maxScrollDisplacement) {
-        maxY = window.pageYOffset + maxScrollDisplacement;
+      if (maxY - view.pageYOffset > maxScrollDisplacement) {
+        maxY = view.pageYOffset + maxScrollDisplacement;
       }
 
-      let targetY = window.pageYOffset - (window.innerHeight - elemBottom);
+      let targetY = view.pageYOffset - (view.innerHeight - elemBottom);
 
       if (targetY > maxY) {
         targetY = maxY;
       }
 
-      window.scrollTo(0, targetY);
+      view.scrollTo(0, targetY);
     }
   }
 }
@@ -410,6 +380,7 @@ abstract class BaseRangeHandler<T extends {}> {
   abstract getTextPrecedingCurrentSelection(element: HTMLElement): string | undefined;
 
   protected getFixedCoordinatesRelativeToRect(rect: Rect) {
+    const view = this.range.getWindow();
     const coordinates: Coordinate = {
       position: 'fixed',
       left: rect.left,
@@ -419,14 +390,14 @@ abstract class BaseRangeHandler<T extends {}> {
     const menuDimensions = this.range.tribute.menu.getDimensions();
 
     const availableSpaceOnTop = rect.top;
-    const availableSpaceOnBottom = window.innerHeight - (rect.top + rect.height);
+    const availableSpaceOnBottom = view.innerHeight - (rect.top + rect.height);
 
     //check to see where's the right place to put the menu vertically
     const height = menuDimensions.height;
     if (height !== null && availableSpaceOnBottom < height) {
       if (availableSpaceOnTop >= height || availableSpaceOnTop > availableSpaceOnBottom) {
         coordinates.top = 'auto';
-        coordinates.bottom = window.innerHeight - rect.top;
+        coordinates.bottom = view.innerHeight - rect.top;
         if (availableSpaceOnBottom < height) {
           coordinates.maxHeight = availableSpaceOnTop;
         }
@@ -438,14 +409,14 @@ abstract class BaseRangeHandler<T extends {}> {
     }
 
     const availableSpaceOnLeft = rect.left;
-    const availableSpaceOnRight = window.innerWidth - rect.left;
+    const availableSpaceOnRight = view.innerWidth - rect.left;
 
     //check to see where's the right place to put the menu horizontally
     const width = menuDimensions.width;
     if (width !== null && availableSpaceOnRight < width) {
       if (availableSpaceOnLeft >= width || availableSpaceOnLeft > availableSpaceOnRight) {
         coordinates.left = 'auto';
-        coordinates.right = window.innerWidth - rect.left;
+        coordinates.right = view.innerWidth - rect.left;
         if (availableSpaceOnRight < width) {
           coordinates.maxWidth = availableSpaceOnLeft;
         }
@@ -475,7 +446,7 @@ class NullRangeHandler<T extends {}> extends BaseRangeHandler<T> {
 
 class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
   getCoordinate(element: HTMLElement, position: number, _flipped?: unknown): Coordinate | undefined {
-    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
+    if (!isTextAreaOrInput(element)) return;
 
     // CSS names: getPropertyValue and setProperty don't take the camelCase ones.
     const properties = [
@@ -536,7 +507,7 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     //     style.overflow = 'hidden'
     // }
 
-    const span0 = document.createElement('span');
+    const span0 = this.range.getDocument().createElement('span');
     span0.textContent = element.value.substring(0, position);
     div.appendChild(span0);
 
@@ -575,7 +546,7 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
   }
 
   replaceTriggerText(info: TriggerInfo, text: string | HTMLElement, element: HTMLElement) {
-    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
+    if (!isTextAreaOrInput(element)) return;
 
     const myField = element;
     const textSuffix = typeof this.replaceTextSuffix === 'string' ? this.replaceTextSuffix : ' ';
@@ -595,7 +566,7 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
   }
 
   getTextPrecedingCurrentSelection(element: HTMLElement): string | undefined {
-    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
+    if (!isTextAreaOrInput(element)) return;
 
     const textComponent = element;
     const startPos = textComponent.selectionStart;
@@ -624,7 +595,7 @@ class ContentEditableRangeHandler<T extends {}> extends BaseRangeHandler<T> {
 
   replaceTriggerText(info: TriggerInfo, text: string | HTMLElement, _element: HTMLElement) {
     let _text = text;
-    if (_text instanceof HTMLElement) {
+    if (isElement(_text)) {
       // skip adding suffix yet - TODO later
       // text.appendChild(this.getDocument().createTextNode(textSuffix))
     } else {
@@ -661,7 +632,7 @@ class ContentEditableRangeHandler<T extends {}> extends BaseRangeHandler<T> {
       if (parent.nodeType === Node.TEXT_NODE) {
         parent = parent.parentNode;
       }
-      if (parent instanceof HTMLElement && !parent.isContentEditable) {
+      if (isElement(parent) && !parent.isContentEditable) {
         return undefined;
       }
 
@@ -688,7 +659,7 @@ class ContentEditableRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     range.deleteContents();
 
     const el = this.range.getDocument().createElement('div');
-    if (htmlOrElem instanceof HTMLElement) {
+    if (isElement(htmlOrElem)) {
       el.appendChild(htmlOrElem);
     } else {
       el.innerHTML = htmlOrElem;
@@ -720,15 +691,15 @@ class ContentEditableRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     const path: (number | undefined)[] = [];
     let offset: number;
 
-    if (selected instanceof Node) {
+    if (isNode(selected)) {
       let i: number | undefined;
-      let ce = selected instanceof HTMLElement ? selected.contentEditable : false;
+      let ce = isElement(selected) ? selected.contentEditable : false;
       while (selected !== null && ce !== 'true') {
         i = this.getNodePositionInParent(selected);
         path.push(i);
         selected = selected.parentNode;
 
-        if (selected instanceof HTMLElement) {
+        if (isElement(selected)) {
           ce = selected.contentEditable;
         }
       }

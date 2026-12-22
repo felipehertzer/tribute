@@ -1,4 +1,4 @@
-import { addHandler, isTextAreaOrInput } from './helpers';
+import { addHandler, isElement, isKeyboardEvent, isTextAreaOrInput } from './helpers';
 import type { ITribute, TriggerInfo } from './type';
 
 const hotkeys = ['tab', 'backspace', 'enter', 'escape', 'space', 'arrowup', 'arrowdown'] as const;
@@ -60,7 +60,7 @@ class TributeEvents<T extends {}> {
   }
 
   keydown(event: Event) {
-    if (!(event instanceof KeyboardEvent)) return;
+    if (!isKeyboardEvent(event)) return;
 
     const element = event.currentTarget;
     if (this.shouldDeactivate(event)) {
@@ -70,7 +70,7 @@ class TributeEvents<T extends {}> {
     this.commandEvent = false;
 
     const key = getCode(event.key);
-    if (isHotkey(key) && element instanceof HTMLElement) {
+    if (isHotkey(key) && isElement(element)) {
       this.commandEvent = true;
       this.callbacks[key](event, element);
     }
@@ -83,10 +83,10 @@ class TributeEvents<T extends {}> {
   }
 
   keyup(event: Event) {
-    if (!(event instanceof KeyboardEvent)) return;
+    if (!isKeyboardEvent(event)) return;
 
     const element = event.currentTarget;
-    if (!(element instanceof HTMLElement)) return;
+    if (!isElement(element)) return;
 
     if (this.inputEvent) {
       this.inputEvent = false;
@@ -123,7 +123,7 @@ class TributeEvents<T extends {}> {
 
   shouldDeactivate(event: Event) {
     if (!this.tribute.isActive) return false;
-    if (!(event instanceof KeyboardEvent)) return false;
+    if (!isKeyboardEvent(event)) return false;
 
     if (this.tribute.current.mentionText?.length === 0) {
       let eventKeyPressed = false;
@@ -311,9 +311,9 @@ class CompositionFilter {
     this.isComposing = true;
   }
 
-  compositionend(event: Event) {
+  compositionend(event: Event & { data?: string }) {
     // console.log(`composition end: ${this.isComposing}`);
-    if (event instanceof CompositionEvent && this.isComposing) {
+    if (this.isComposing) {
       this.isComposing = false;
       if (!this.isFirefox) {
         event.target?.dispatchEvent(
@@ -329,16 +329,16 @@ class CompositionFilter {
 
   keydown(event: Event) {
     // console.log(`keydown: ${this.isComposing}`);
-    if (!(event instanceof KeyboardEvent)) return;
+    if (!isKeyboardEvent(event)) return;
 
     if (this.isComposing && event.code === 'Enter') {
       this.isComposing = false;
     }
   }
 
-  input(event: Event) {
+  input(event: Event & { inputType?: string }) {
     // console.log(`input: ${this.isComposing}`);
-    if (!(event instanceof InputEvent)) return;
+    if (event.inputType === undefined) return;
 
     if (event.inputType === 'insertFromComposition') {
       this.isComposing = false;
