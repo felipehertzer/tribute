@@ -214,8 +214,8 @@ class Tribute<T extends {}> implements ITribute<T> {
     }
   }
 
-  append(collectionIndex: string, newValues: [], replace?: boolean): void {
-    const index = Number.parseInt(collectionIndex, 10);
+  append(collectionIndex: number | string, newValues: T[], replace?: boolean): void {
+    const index = Number.parseInt(String(collectionIndex), 10);
     if (Number.isNaN(index)) throw new Error('please provide an index for the collection to update.');
 
     const collection = this.collection[index];

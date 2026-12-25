@@ -1,4 +1,4 @@
-image=mcr.microsoft.com/playwright:v1.65.1-noble
+image=mcr.microsoft.com/playwright:v1.66.1-noble
 
 container |
   from $image |

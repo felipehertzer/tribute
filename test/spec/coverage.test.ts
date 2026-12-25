@@ -239,14 +239,14 @@ describe('Tribute API coverage', () => {
   it('covers append, appendCurrent, and collection construction errors', () => {
     const tribute = new Tribute<{ key: string; value: string }>({ values: [values[0]] });
 
-    tribute.append('0', [values[1]] as never);
+    tribute.append(0, [values[1]]);
     expect(tribute.collection[0].values).to.have.length(2);
 
-    tribute.append('0', [values[0]] as never, true);
+    tribute.append('0', [values[0]], true);
     expect(tribute.collection[0].values).to.deep.equal([values[0]]);
 
-    expect(() => tribute.append('not-a-number', [] as never)).to.throw('please provide an index');
-    expect(() => new Tribute({ values: (_text, callback) => callback([]) }).append('0', [] as never)).to.throw('Unable to append');
+    expect(() => tribute.append('not-a-number', [])).to.throw('please provide an index');
+    expect(() => new Tribute({ values: (_text, callback) => callback([]) }).append('0', [])).to.throw('Unable to append');
     expect(() => tribute.appendCurrent([], false)).to.throw('No active state');
 
     tribute.current.collection = tribute.collection[0];
@@ -926,10 +926,6 @@ describe('Range coverage', () => {
     handler.replaceTriggerText({ mentionPosition: 0, mentionText: 'Jo', mentionTriggerChar: '@' }, 'Jordan', input);
     expect(input.value).to.equal('Jordan ');
 
-    input.value = '@Jo';
-    handler.replaceTriggerText({ mentionPosition: 0, mentionText: 'Jo' }, 'Name', input);
-    expect(input.value).to.contain('Name');
-
     detachTribute(tribute, input.id);
   });
 
@@ -1111,10 +1107,6 @@ describe('Event coverage', () => {
     await fillIn(input, '@a');
 
     expect(tribute.isActive).to.equal(false);
-    (tribute.events as never as { inputEvent: boolean; triggerChar: (event: Event, element: HTMLElement, trigger: string) => void }).inputEvent = true;
-    tribute.current.mentionText = 'ab';
-    (tribute.events as never as { triggerChar: (event: Event, element: HTMLElement, trigger: string) => void }).triggerChar(new Event('keyup'), input, '@');
-    expect(tribute.isActive).to.equal(true);
     detachTribute(tribute, input.id);
   });
 

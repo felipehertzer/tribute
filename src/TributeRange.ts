@@ -1,6 +1,6 @@
 // Thanks to https://github.com/jeff-collins/ment.io
 import { isElement, isNode, isTextAreaOrInput } from './helpers';
-import type { Coordinate, ITribute, ITributeRange, TributeItem, TriggerInfo } from './type';
+import type { Coordinate, ITribute, ITributeRange, TributeItem, TriggerInfo, TriggerPosition } from './type';
 
 type Rect = {
   top: number;
@@ -58,6 +58,11 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
 
   getTrigger(charCode?: number) {
     return this.triggerInfoParser.getTrigger(charCode);
+  }
+
+  /** The trigger straight before the caret. Unlike getTriggerInfo, asking for it changes nothing. */
+  getTriggerAtCaret() {
+    return this.triggerInfoParser.getTriggerAtCaret();
   }
 
   getDocument() {
@@ -188,6 +193,7 @@ class TributeRange<T extends {}> implements ITributeRange<T> {
 interface TriggerInfoParser<_T extends {}> {
   getTriggerInfo(menuAlreadyActive: boolean, hasTrailingSpace: boolean, requireLeadingSpace: boolean, allowSpaces: boolean): TriggerInfo | undefined;
   getTrigger(charCode?: number): string | undefined;
+  getTriggerAtCaret(): TriggerPosition | undefined;
 }
 
 class AutocompleteTriggerInfoParser<T extends {}> implements TriggerInfoParser<T> {
@@ -200,6 +206,10 @@ class AutocompleteTriggerInfoParser<T extends {}> implements TriggerInfoParser<T
 
   getTrigger(_charCode?: number) {
     return '';
+  }
+
+  getTriggerAtCaret() {
+    return undefined;
   }
 
   getTriggerInfo(_menuAlreadyActive: boolean, _hasTrailingSpace: boolean, _requireLeadingSpace: boolean, _allowSpaces: boolean): TriggerInfo | undefined {
@@ -255,6 +265,14 @@ class NonAutocompleteTriggerInfoParser<T extends {}> implements TriggerInfoParse
       return trigger;
     }
     return;
+  }
+
+  getTriggerAtCaret() {
+    const text = this.range.getTextPrecedingCurrentSelection() ?? '';
+    const trigger = this._getTrigger(true, text);
+    if (!trigger || trigger.mostRecentTriggerCharPos + trigger.triggerChar.length !== text.length) return;
+
+    return { position: trigger.mostRecentTriggerCharPos, trigger: trigger.triggerChar };
   }
 
   getTriggerInfo(menuAlreadyActive: boolean, hasTrailingSpace: boolean, requireLeadingSpace: boolean, allowSpaces: boolean): TriggerInfo | undefined {
@@ -378,6 +396,12 @@ abstract class BaseRangeHandler<T extends {}> {
   abstract getSelectionInfo(element: HTMLElement): SelectionInfo | undefined;
 
   abstract getTextPrecedingCurrentSelection(element: HTMLElement): string | undefined;
+
+  /** Where the text that a picked item replaces ends: after its trigger and what was typed behind it. */
+  protected getEndPosition(info: TriggerInfo) {
+    const trigger = this.autocompleteMode ? '' : (info.mentionTriggerChar ?? '');
+    return info.mentionPosition + trigger.length + (info.mentionText?.length ?? 0);
+  }
 
   protected getFixedCoordinatesRelativeToRect(rect: Rect) {
     const view = this.range.getWindow();
@@ -552,10 +576,7 @@ class TextAreaOrInputRangeHandler<T extends {}> extends BaseRangeHandler<T> {
     const textSuffix = typeof this.replaceTextSuffix === 'string' ? this.replaceTextSuffix : ' ';
     const _text = text + textSuffix;
     const startPos = info.mentionPosition;
-    let endPos = info.mentionPosition + (info.mentionText?.length || 0) + (textSuffix === '' ? 1 : textSuffix.length);
-    if (!this.autocompleteMode) {
-      endPos += (info.mentionTriggerChar?.length || 0) - 1;
-    }
+    const endPos = this.getEndPosition(info);
     myField.selectionStart = startPos + _text.length;
     myField.value = myField.value.substring(0, startPos) + _text + myField.value.substring(endPos, myField.value.length);
     myField.selectionEnd = startPos + _text.length;
@@ -603,11 +624,7 @@ class ContentEditableRangeHandler<T extends {}> extends BaseRangeHandler<T> {
       const textSuffix = typeof this.replaceTextSuffix === 'string' ? this.replaceTextSuffix : '\xA0';
       _text += textSuffix;
     }
-    let endPos = info.mentionPosition + (info.mentionText?.length || 0);
-    if (!this.autocompleteMode) {
-      endPos += info.mentionTriggerChar?.length || 0;
-    }
-    this.pasteHtml(_text, info.mentionPosition, endPos);
+    this.pasteHtml(_text, info.mentionPosition, this.getEndPosition(info));
   }
 
   getSelectionInfo(_element: HTMLElement): SelectionInfo | undefined {

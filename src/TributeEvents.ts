@@ -1,27 +1,21 @@
 import { addHandler, isElement, isKeyboardEvent, isTextAreaOrInput } from './helpers';
-import type { ITribute, TriggerInfo } from './type';
+import type { ITribute, TriggerInfo, TriggerPosition } from './type';
 
 const hotkeys = ['tab', 'backspace', 'enter', 'escape', 'space', 'arrowup', 'arrowdown'] as const;
 type hotkeyType = (typeof hotkeys)[number];
-type ActiveTrigger = {
-  element?: HTMLElement;
-  position: number;
-  trigger: string;
-};
+type TypedTrigger = TriggerPosition & { element?: HTMLElement };
 
 class TributeEvents<T extends {}> {
   removers: WeakMap<EventTarget, (() => void)[]>;
   tribute: ITribute<T>;
-  inputEvent: boolean;
   commandEvent?: boolean;
   compositionFilter: CompositionFilter;
-  activeTrigger?: ActiveTrigger;
-  triggerContinuation?: ActiveTrigger;
+  /** The trigger typed last, until its menu opens: the text typed after it can still open it. */
+  typedTrigger?: TypedTrigger;
 
   constructor(tribute: ITribute<T>) {
     this.tribute = tribute;
     this.removers = new WeakMap();
-    this.inputEvent = false;
     this.compositionFilter = new CompositionFilter();
   }
 
@@ -77,9 +71,12 @@ class TributeEvents<T extends {}> {
   }
 
   input(event: Event) {
-    const _element = event.currentTarget;
-    this.inputEvent = true;
-    this.keyup(event);
+    const element = event.currentTarget;
+    if (this.tribute.isActive || !isElement(element)) return;
+
+    // Noted as it is typed: when its key comes up, the next letter can be there already.
+    this.tribute.current.element = element;
+    this.keepTrigger(this.tribute.range.getTriggerAtCaret());
   }
 
   keyup(event: Event) {
@@ -88,10 +85,7 @@ class TributeEvents<T extends {}> {
     const element = event.currentTarget;
     if (!isElement(element)) return;
 
-    if (this.inputEvent) {
-      this.inputEvent = false;
-    }
-    this.updateSelection(element);
+    const info = this.updateSelection(element);
 
     const ignoredKeys = ['Escape', 'Meta', 'Alt', 'Control', 'Shift', 'CapsLock', 'Tab', 'Home', 'End', 'Delete', 'Enter'];
     if (!event.key || ignoredKeys.includes(event.key)) return;
@@ -107,16 +101,19 @@ class TributeEvents<T extends {}> {
       const charCode = this.getTriggerCharCode();
       const trigger = this.tribute.range.getTrigger(charCode);
       if (typeof trigger !== 'undefined') {
-        this.triggerChar(event, element, trigger);
+        this.triggerChar(trigger);
       }
     }
 
     if (this.tribute.current.isMentionLengthUnderMinimum) {
+      // The menu opens as soon as enough is typed.
+      this.keepTrigger(toPosition(info));
       this.tribute.hideMenu();
       return;
     }
 
     if (((this.tribute.current.trigger || this.tribute.autocompleteMode) && this.commandEvent === false) || this.showMenuOnBackspace(event.key)) {
+      this.typedTrigger = undefined;
       this.tribute.showMenuFor(element, true);
     }
   }
@@ -134,7 +131,7 @@ class TributeEvents<T extends {}> {
 
       const deactivate = !eventKeyPressed;
       if (deactivate) {
-        this.triggerContinuation = this.activeTrigger;
+        this.keepTrigger(this.tribute.range.getTriggerAtCaret());
       }
 
       return deactivate;
@@ -147,39 +144,24 @@ class TributeEvents<T extends {}> {
     const tribute = this.tribute;
     const info = tribute.range.getTriggerInfo(false, tribute.hasTrailingSpace, true, tribute.allowSpaces);
 
-    if (!info?.mentionTriggerChar) {
-      this.triggerContinuation = undefined;
-      return undefined;
-    }
-
-    if (info.mentionText === '') {
-      this.activeTrigger = {
-        element: tribute.current.element,
-        position: info.mentionPosition,
-        trigger: info.mentionTriggerChar,
-      };
+    if (info?.mentionTriggerChar && (info.mentionText === '' || this.isTypedTrigger(info))) {
       return info.mentionTriggerChar.charCodeAt(0);
     }
 
-    if (this.isTriggerContinuation(info)) {
-      this.activeTrigger = this.triggerContinuation;
-      this.triggerContinuation = undefined;
-      return info.mentionTriggerChar.charCodeAt(0);
-    }
-
-    this.triggerContinuation = undefined;
+    this.typedTrigger = undefined;
     return undefined;
   }
 
-  private isTriggerContinuation(info: TriggerInfo) {
-    const continuation = this.triggerContinuation;
-    if (!continuation) return false;
+  private keepTrigger(trigger: TriggerPosition | undefined) {
+    if (trigger) {
+      this.typedTrigger = { ...trigger, element: this.tribute.current.element };
+    }
+  }
 
-    return (
-      continuation.element === this.tribute.current.element &&
-      continuation.trigger === info.mentionTriggerChar &&
-      continuation.position === info.mentionPosition
-    );
+  private isTypedTrigger(info: TriggerInfo) {
+    const typed = this.typedTrigger;
+
+    return typed?.element === this.tribute.current.element && typed?.trigger === info.mentionTriggerChar && typed?.position === info.mentionPosition;
   }
 
   updateSelection(el: HTMLElement) {
@@ -189,9 +171,10 @@ class TributeEvents<T extends {}> {
     if (info) {
       this.tribute.current.updateSelection(info);
     }
+    return info;
   }
 
-  triggerChar(_e: Event, el: HTMLElement, trigger: string) {
+  triggerChar(trigger: string) {
     const tribute = this.tribute;
     tribute.current.trigger = trigger;
 
@@ -200,10 +183,6 @@ class TributeEvents<T extends {}> {
     });
 
     tribute.current.collection = collectionItem;
-
-    if (!tribute.current.isMentionLengthUnderMinimum && this.inputEvent) {
-      tribute.showMenuFor(el, true);
-    }
   }
 
   _callbacks?: { [key in hotkeyType]: (e: Event, el: HTMLElement) => void };
@@ -347,6 +326,10 @@ class CompositionFilter {
       event.stopImmediatePropagation();
     }
   }
+}
+
+function toPosition(info: TriggerInfo | undefined): TriggerPosition | undefined {
+  return info?.mentionTriggerChar ? { position: info.mentionPosition, trigger: info.mentionTriggerChar } : undefined;
 }
 
 function getCode(key: string) {

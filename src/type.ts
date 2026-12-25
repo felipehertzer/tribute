@@ -54,6 +54,11 @@ export type Coordinate = {
   position?: string;
 };
 
+export type TriggerPosition = {
+  position: number;
+  trigger: string;
+};
+
 export type TriggerInfo = {
   mentionPosition: number;
   mentionText: string | undefined;
@@ -92,6 +97,7 @@ export interface ITributeRange<T extends {}> {
   positionMenuAtCaret(scrollTo?: boolean): void;
   replaceTriggerText(text: string | HTMLElement, requireLeadingSpace: boolean, hasTrailingSpace: boolean, originalEvent: Event, item: TributeItem<T>): void;
   getTrigger(charCode?: number): string | undefined;
+  getTriggerAtCaret(): TriggerPosition | undefined;
   getTriggerInfo(menuAlreadyActive: boolean, hasTrailingSpace: boolean, requireLeadingSpace: boolean, allowSpaces: boolean): TriggerInfo | undefined;
 }
 

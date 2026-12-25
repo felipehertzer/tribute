@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import Tribute from '../../src/index';
 import bigList from './utils/bigList.json' with { type: 'json' };
@@ -1359,5 +1360,131 @@ describe('Tribute Enter on the no-match menu', () => {
     expect(menu.style.display).to.equal('none');
 
     detachTribute(tribute, input.id);
+  });
+});
+
+for (const elementType of ['text', 'contenteditable']) {
+  describe(`Tribute text typed after a trigger. For : ${elementType}`, () => {
+    afterEach(() => {
+      clearDom();
+    });
+
+    const start = (minimum: number) => {
+      const input = createDomElement(elementType);
+      const selectTemplate = (item) => item.original.value;
+      return { input, tribute: attachTribute({ menuShowMinLength: minimum, selectTemplate, values: people }, input.id) };
+    };
+    const offered = () => [...document.querySelectorAll('.tribute-container li')].map((item) => item.textContent);
+
+    it('opens the menu for every mention when a minimum length is set', async () => {
+      const { input, tribute } = start(1);
+
+      await fillIn(input, '@Jor');
+      expect(tribute.isActive).to.be.true;
+      await press('Enter');
+      expect(tribute.isActive).to.be.false;
+
+      await press('@');
+      expect(tribute.isActive).to.be.false;
+      await press('W');
+      expect(tribute.isActive).to.be.true;
+      expect(offered()).to.deep.equal(['Sir Walter Riley']);
+
+      detachTribute(tribute, input.id);
+    });
+
+    it('waits for a longer minimum, and again after deleting below it', async () => {
+      const { input, tribute } = start(2);
+
+      await fillIn(input, '@J');
+      expect(tribute.isActive).to.be.false;
+      await press('o');
+      expect(tribute.isActive).to.be.true;
+
+      await press('Backspace');
+      expect(tribute.isActive).to.be.false;
+      await press('Backspace');
+      await press('W');
+      await press('a');
+      expect(tribute.isActive).to.be.true;
+      expect(offered()).to.deep.equal(['Sir Walter Riley']);
+
+      detachTribute(tribute, input.id);
+    });
+
+    for (const minimum of [0, 1]) {
+      it(`opens the menu when the next letter is typed before the trigger's key comes up. Minimum : ${minimum}`, async () => {
+        const { input, tribute } = start(minimum);
+
+        input.focus();
+        await userEvent.keyboard('{@>}J{/@}');
+        expect(tribute.isActive).to.be.true;
+        expect(offered()).to.deep.equal(['Jordan Humphreys']);
+
+        detachTribute(tribute, input.id);
+      });
+
+      it(`stays closed when typing goes on after Escape. Minimum : ${minimum}`, async () => {
+        const { input, tribute } = start(minimum);
+
+        await fillIn(input, '@Jo');
+        expect(tribute.isActive).to.be.true;
+        await press('Escape');
+        await press('r');
+        expect(tribute.isActive).to.be.false;
+
+        detachTribute(tribute, input.id);
+      });
+    }
+
+    it('leaves an address closed', async () => {
+      const { input, tribute } = start(0);
+
+      input.focus();
+      await userEvent.keyboard('jo{@>}J{/@}');
+      expect(tribute.isActive).to.be.false;
+
+      detachTribute(tribute, input.id);
+    });
+
+    it('goes on after a trigger that was put in from outside', async () => {
+      const { input, tribute } = start(0);
+
+      tribute.showMenuForCollection(input);
+      expect(tribute.isActive).to.be.true;
+      await press('W');
+      expect(tribute.isActive).to.be.true;
+      expect(offered()).to.deep.equal(['Sir Walter Riley']);
+
+      detachTribute(tribute, input.id);
+    });
+  });
+}
+
+describe('Tribute replacing text in a field', () => {
+  afterEach(() => {
+    clearDom();
+  });
+
+  const pick = async (collectionObject: object, before: string, after: string) => {
+    const input = createDomElement();
+    input.value = after;
+    const selectTemplate = (item) => item.original.value;
+    const tribute = attachTribute({ selectTemplate, values: people, ...collectionObject }, input.id);
+
+    input.focus();
+    input.setSelectionRange(0, 0);
+    await userEvent.keyboard(before);
+    await press('Enter');
+    detachTribute(tribute, input.id);
+    clearDom();
+    return input.value;
+  };
+
+  it('keeps what stands after the caret, whatever the suffix', async () => {
+    expect(await pick({ replaceTextSuffix: ', ' }, '@Jor', ' hello')).to.equal('Jordan Humphreys,  hello');
+    expect(await pick({ replaceTextSuffix: '' }, '@Jor', ' hello')).to.equal('Jordan Humphreys hello');
+    expect(await pick({}, '@Jor', ' hello')).to.equal('Jordan Humphreys  hello');
+    expect(await pick({ autocompleteMode: true }, 'Jor', '.')).to.equal('Jordan Humphreys .');
   });
 });
